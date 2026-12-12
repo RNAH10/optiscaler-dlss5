@@ -415,6 +415,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrMotionFadeSkipModel.set_from_config(readBool("DlssNr", "MotionFadeSkipModel"));
             DlssNrJbuUpsample.set_from_config(readBool("DlssNr", "JbuUpsample"));
             DlssNrJbuSigma.set_from_config(readFloat("DlssNr", "JbuSigma"));
+            DlssNrInPlaceResolve.set_from_config(readBool("DlssNr", "InPlaceResolve"));
+            DlssNrInPlaceVerify.set_from_config(readBool("DlssNr", "InPlaceVerify"));
             UseGenericAppIdWithDlss.set_from_config(readBool("DLSS", "UseGenericAppIdWithDlss"));
 
             RenderPresetOverride.set_from_config(readBool("DLSS", "RenderPresetOverride"));
@@ -1414,6 +1416,10 @@ bool Config::SaveIni()
                  GetBoolValue(Instance()->DlssNrMotionFadeSkipModel.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuUpsample", GetBoolValue(Instance()->DlssNrJbuUpsample.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuSigma", GetFloatValue(Instance()->DlssNrJbuSigma.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "InPlaceResolve",
+                 GetBoolValue(Instance()->DlssNrInPlaceResolve.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "InPlaceVerify",
+                 GetBoolValue(Instance()->DlssNrInPlaceVerify.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetOverride",
                      GetBoolValue(Instance()->RenderPresetOverride.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetForAll",

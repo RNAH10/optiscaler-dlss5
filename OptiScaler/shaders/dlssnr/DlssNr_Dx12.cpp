@@ -789,6 +789,8 @@ void CheckCaptureTrigger()
             else if (k == "Compare") DlssNr::SetCompareMode((DlssNr::CompareMode) (int) v);
             else if (k == "WorkingScale") c->DlssNrWorkingScale = v;
             else if (k == "JbuUpsample") c->DlssNrJbuUpsample = b;
+            else if (k == "InPlaceResolve") c->DlssNrInPlaceResolve = b;
+            else if (k == "InPlaceVerify") c->DlssNrInPlaceVerify = b;
             else if (k == "Enabled") c->DlssNrEnabled = b;
             else if (k == "CacheNoiseAware") c->DlssNrCacheNoiseAware = b;
             else if (k == "CacheAsync") c->DlssNrCacheAsync = b;
@@ -3385,6 +3387,45 @@ DlssNr_Dx12::~DlssNr_Dx12()
     }
 }
 
+// InPlaceResolve: whether the resolve may read the untouched frame from its own output pixel. Float formats only:
+// their SRV and UAV views (both made with TranslateTypelessFormats) decode to the same values, so the frame the
+// resolve sees is the same bits the encode's copy would have held. The GPU must also support typed UAV loads of
+// that format. The answer is kept per format, since the check is a driver call.
+static bool InPlaceFormatOk(ID3D12Device* device, DXGI_FORMAT format)
+{
+    static DXGI_FORMAT checked = DXGI_FORMAT_UNKNOWN;
+    static bool ok = false;
+
+    const DXGI_FORMAT typed = TypedGuideFormat(format);
+
+    if (typed == checked)
+        return ok;
+
+    checked = typed;
+    ok = false;
+
+    switch (typed)
+    {
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+    case DXGI_FORMAT_R11G11B10_FLOAT:
+        break;
+    default:
+        LOG_INFO("DLSS-NR: in-place resolve stands aside for format {} (not a float format)", (int) typed);
+        return ok;
+    }
+
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT support { typed };
+
+    if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))))
+        return ok;
+
+    ok = (support.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD) != 0;
+    LOG_INFO("DLSS-NR: in-place resolve {} for format {}", ok ? "available" : "unavailable (no typed UAV load)",
+             (int) typed);
+    return ok;
+}
+
 void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colour,
                            ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* output,
                            const DlssNrFrameInfo& frame, ID3D12CommandQueue* timingQueue)
@@ -4351,8 +4392,23 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         return;
     }
 
+    // InPlaceResolve: skip the encode's untouched copy (hdrCopy) and let the resolve read the frame from the
+    // output itself. Only where nothing else reads that copy: the cache (and its async path) keep it, the region
+    // mask and steady-in-motion compose against it, the side-by-side view samples it off-pixel, and a capture or
+    // debug view is an instrument that should see the usual path. Off, every line below runs as before.
+    const bool regionMaskOn = (cfg.DlssNrRegionMask.value_or_default() == 1 ||
+                               cfg.DlssNrRegionMask.value_or_default() == 2) ||
+                              cfg.DlssNrMotionFade.value_or_default() > 0.0f;
+    const bool inPlace = cfg.DlssNrInPlaceResolve.value_or_default() && !cacheActive && !asyncOn &&
+                         !regionMaskOn && cfg.DlssNrCompare.value_or_default() == 0 &&
+                         cfg.DlssNrDebugView.value_or_default() == 0 && !g_capture.isActive() &&
+                         InPlaceFormatOk(device, target->GetDesc().Format);
+
     DlssNrConstants encodeParams {};
     encodeParams.Mode = DlssNrMode_Encode;
+    // 1 in place; 2 the proof mode, where the copy is still written and the resolve compares the two.
+    const uint32_t inPlaceMode = !inPlace ? 0u : (cfg.DlssNrInPlaceVerify.value_or_default() ? 2u : 1u);
+    encodeParams.InPlaceOriginal = inPlaceMode;
     // A frame that is already display-referred is handed over untouched: the encode becomes a copy and
     // the resolve adds the model's edit back at full scale.
     encodeParams.Passthrough = isHdrBuffer ? 0u : 1u;
@@ -4764,7 +4820,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // Resolve takes the difference between what the model returned and what it was shown, and adds
         // that back to the frame. At strength zero the result is what the upscaler produced, exactly, and
         // anything the model left alone is untouched rather than round-tripped through the curve.
-        const DlssNrConstants resolveParams = composeParams(whitePoint);
+        DlssNrConstants resolveParams = composeParams(whitePoint);
+        resolveParams.InPlaceOriginal = inPlaceMode;
 
         // The numbers the composition actually ran with, logged when any of them changes.
         //

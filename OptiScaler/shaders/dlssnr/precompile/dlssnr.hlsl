@@ -47,6 +47,7 @@ cbuffer Params : register(b0)
     float gMotionFade;     // steady in motion: how much of the game's frame comes back where a pixel moves fast
     float gMotionFadeStart;// render pixels per frame where it starts
     float gMotionFadeEnd;  // and where it is complete
+    uint  gInPlaceOriginal;// 1: no untouched copy, the resolve reads the frame from gTarget; 2: both, compared
 };
 
 // Bringing an impossible colour back into a possible one.
@@ -801,8 +802,10 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         float4 source = gSource.Load(int3(id.xy, 0));
         float3 frame = max(source.rgb, float3(0.0, 0.0, 0.0));
 
-        // Kept so the resolve has the frame as it was, rather than having to reconstruct it.
-        gKeep[id.xy] = float4(frame, source.a);
+        // Kept so the resolve has the frame as it was, rather than having to reconstruct it. In place, the
+        // resolve reads it from the frame itself and the copy is not written.
+        if (gInPlaceOriginal != 1)
+            gKeep[id.xy] = float4(frame, source.a);
 
         // Some games hand DLSS a frame that has already been through their tonemapper. The game says
         // which in its own DLSS creation flags, and converting one that needs no conversion is pure
@@ -894,8 +897,24 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     // The model's own answer, kept before the matched-residual block below can rewrite `model`, so the
     // replace decode uses what the model returned rather than the residual reconstruction.
     float3 modelDirect = model;
-    float4 originalSample = gCompareMode == 1 ? gOriginal.SampleLevel(gLinear, cmpUv, 0)
-                                              : gOriginal.Load(int3(id.xy, 0));
+    // In place: this thread's own output pixel still holds the frame, nothing has written it since the
+    // encode, and the clamp is the one the encode applies to its copy, so the value is the same bits and
+    // the copy is never read. Only enabled for float formats, whose UAV and SRV views decode alike.
+    float4 originalSample;
+    bool inPlaceMismatch = false;
+    if (gInPlaceOriginal != 0)
+    {
+        const float4 frame = gTarget[id.xy];
+        originalSample = float4(max(frame.rgb, float3(0.0, 0.0, 0.0)), frame.a);
+
+        if (gInPlaceOriginal == 2)
+            inPlaceMismatch = any(asuint(originalSample) != asuint(gOriginal.Load(int3(id.xy, 0))));
+    }
+    else
+    {
+        originalSample = gCompareMode == 1 ? gOriginal.SampleLevel(gLinear, cmpUv, 0)
+                                           : gOriginal.Load(int3(id.xy, 0));
+    }
 
     // All three pictures have to share a scale before their luminances can be compared. The proxy and
     // the model come back from an sRGB decode, so they sit in 0..1 where 1 is the white point; the
@@ -1154,6 +1173,12 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     // A hairline so the two sides are never mistaken for one picture.
     if (onDivider)
         result = WhitePointAt(uv).xxx;
+
+    if (inPlaceMismatch)
+    {
+        gTarget[id.xy] = float4(1000.0, 0.0, 1000.0, 1.0);
+        return;
+    }
 
     gTarget[id.xy] = float4(max(result, float3(0.0, 0.0, 0.0)), originalSample.a);
 }

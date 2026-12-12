@@ -698,6 +698,14 @@ class Config
     CustomOptional<bool> DlssNrJbuUpsample { false };
     CustomOptional<float> DlssNrJbuSigma { 0.08f };
 
+    // Lossless: the resolve reads the untouched frame from the output itself (same pixel, before it is
+    // written) instead of from a full-frame copy the encode makes. Saves one full-frame write and read.
+    // Only taken where nothing else needs that copy (no cache, region mask, compare view or capture).
+    CustomOptional<bool> DlssNrInPlaceResolve { false };
+    // Proof mode for the above: the copy is still made, the resolve reads both and paints any pixel whose bits
+    // differ magenta. A frame with no magenta is bit-identical. Costs more than either path; for testing only.
+    CustomOptional<bool> DlssNrInPlaceVerify { false };
+
     // --- end DLSS 5 Neural Rendering -------------------------------------------------------------
 
     // DLSS

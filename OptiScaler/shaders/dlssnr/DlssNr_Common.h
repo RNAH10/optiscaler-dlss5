@@ -218,6 +218,12 @@ struct alignas(256) DlssNrConstants
     float MotionFade;
     float MotionFadeStart;
     float MotionFadeEnd;
+
+    // InPlaceResolve: 1 = the encode skips its untouched copy and the resolve reads the frame from its own
+    // output pixel, before writing it. 2 = proof mode: the copy is written, the resolve reads both, uses the
+    // in-place value and paints a pixel magenta where their bits differ. Zero (the default) is the copy,
+    // exactly as before.
+    uint32_t InPlaceOriginal;
 };
 
 class DlssNr_Common
