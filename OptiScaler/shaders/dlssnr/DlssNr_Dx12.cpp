@@ -4396,13 +4396,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // output itself. Only where nothing else reads that copy: the cache (and its async path) keep it, the region
     // mask and steady-in-motion compose against it, the side-by-side view samples it off-pixel, and a capture or
     // debug view is an instrument that should see the usual path. Off, every line below runs as before.
-    const bool regionMaskOn = (cfg.DlssNrRegionMask.value_or_default() == 1 ||
-                               cfg.DlssNrRegionMask.value_or_default() == 2) ||
-                              cfg.DlssNrMotionFade.value_or_default() > 0.0f;
-    const bool inPlace = cfg.DlssNrInPlaceResolve.value_or_default() && !cacheActive && !asyncOn &&
-                         !regionMaskOn && cfg.DlssNrCompare.value_or_default() == 0 &&
-                         cfg.DlssNrDebugView.value_or_default() == 0 && !g_capture.isActive() &&
-                         InPlaceFormatOk(device, target->GetDesc().Format);
+    const bool regionMaskOn =
+        (cfg.DlssNrRegionMask.value_or_default() == 1 || cfg.DlssNrRegionMask.value_or_default() == 2) ||
+        cfg.DlssNrMotionFade.value_or_default() > 0.0f;
+    const bool inPlace = cfg.DlssNrInPlaceResolve.value_or_default() && !cacheActive && !asyncOn && !regionMaskOn &&
+                         cfg.DlssNrCompare.value_or_default() == 0 && cfg.DlssNrDebugView.value_or_default() == 0 &&
+                         !g_capture.isActive() && InPlaceFormatOk(device, target->GetDesc().Format);
 
     DlssNrConstants encodeParams {};
     encodeParams.Mode = DlssNrMode_Encode;

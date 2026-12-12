@@ -1416,10 +1416,8 @@ bool Config::SaveIni()
                  GetBoolValue(Instance()->DlssNrMotionFadeSkipModel.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuUpsample", GetBoolValue(Instance()->DlssNrJbuUpsample.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuSigma", GetFloatValue(Instance()->DlssNrJbuSigma.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "InPlaceResolve",
-                 GetBoolValue(Instance()->DlssNrInPlaceResolve.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "InPlaceVerify",
-                 GetBoolValue(Instance()->DlssNrInPlaceVerify.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "InPlaceResolve", GetBoolValue(Instance()->DlssNrInPlaceResolve.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "InPlaceVerify", GetBoolValue(Instance()->DlssNrInPlaceVerify.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetOverride",
                      GetBoolValue(Instance()->RenderPresetOverride.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetForAll",
